@@ -70,12 +70,23 @@ def get_unsummarized_articles():
     return [dict(r) for r in rows]
 
 
-def update_summary(article_id, summary, category):
+def update_summary(article_id, summary, category, region=None):
+    """
+    Called after the LLM processes an article - saves its summary + category.
+    If region is given, also overwrites the region tag with the LLM's actual
+    judgment (more accurate than the keyword search that originally fetched it).
+    """
     conn = get_connection()
-    conn.execute(
-        "UPDATE articles SET summary = ?, category = ? WHERE id = ?",
-        (summary, category, article_id),
-    )
+    if region:
+        conn.execute(
+            "UPDATE articles SET summary = ?, category = ?, region = ? WHERE id = ?",
+            (summary, category, region, article_id),
+        )
+    else:
+        conn.execute(
+            "UPDATE articles SET summary = ?, category = ? WHERE id = ?",
+            (summary, category, article_id),
+        )
     conn.commit()
     conn.close()
 
