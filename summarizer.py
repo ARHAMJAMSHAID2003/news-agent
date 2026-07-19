@@ -19,13 +19,13 @@ import db
 load_dotenv()
 
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
-MODEL = "gemini-2.5-flash-lite"
+MODEL = "gemini-3.1-flash-lite"
 
 CATEGORIES = ["technology", "world", "business", "science", "politics", "other"]
 
 # Free tier allows 5 requests/minute for this model = 1 every 12s minimum.
 # 13s gives a small safety buffer so we don't shave it too close.
-SECONDS_BETWEEN_REQUESTS = 5
+SECONDS_BETWEEN_REQUESTS = 3
 
 
 def call_gemini_with_retry(prompt: str, max_retries: int = 4):
@@ -58,7 +58,7 @@ def summarize_article(title: str, snippet: str) -> dict:
     Sends one article to Gemini, asks for a JSON response with a summary + category.
     Returns a dict: {"summary": "...", "category": "..."}
     """
-    prompt = f"""You are summarizing a news article for a personal news digest in easy words.
+    prompt = f"""You are summarizing a news article for a personal news digest.
 
 Title: {title}
 Snippet: {snippet}
