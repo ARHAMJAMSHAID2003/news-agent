@@ -138,6 +138,58 @@
     margin-top: 16px;
   }
 
+  /* ---------- Chat ---------- */
+  .chat-box {
+    background: var(--ink);
+    padding: 20px 22px;
+    margin-bottom: 8px;
+  }
+  .chat-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--amber);
+    margin: 0 0 10px;
+  }
+  .chat-input-row {
+    display: flex;
+    gap: 8px;
+  }
+  .chat-input-row input {
+    flex: 1;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    padding: 10px 12px;
+    border: none;
+    background: var(--paper-card);
+    color: var(--ink);
+  }
+  .chat-input-row input:focus-visible { outline: 2px solid var(--amber); }
+  .chat-input-row button {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    background: var(--amber);
+    color: var(--ink);
+    border: none;
+    padding: 0 18px;
+    cursor: pointer;
+  }
+  .chat-input-row button:hover { opacity: 0.85; }
+  .chat-input-row button:disabled { opacity: 0.5; cursor: default; }
+  .chat-answer {
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--paper);
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px dashed rgba(237,231,216,0.25);
+  }
+  .chat-answer.pending { color: var(--amber); font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; }
+
   .dispatch {
     background: var(--paper-card);
     border: 1px solid var(--line);
@@ -234,6 +286,15 @@
 </header>
 
 <main>
+  <div class="chat-box">
+    <p class="chat-label">Ask the wire</p>
+    <div class="chat-input-row">
+      <input type="text" id="chat-input" placeholder="e.g. what's the latest on Pakistan's economy?" onkeydown="if(event.key==='Enter') askChat()">
+      <button id="chat-btn" onclick="askChat()">Ask</button>
+    </div>
+    <div id="chat-answer"></div>
+  </div>
+
   <div id="loading">Fetching dispatches...</div>
   <div id="feed"></div>
 </main>
@@ -265,7 +326,7 @@
       }
 
       const headlines = data.articles.slice(0, 10).map(a => `<span>${a.title}</span>`).join('');
-      ticker.innerHTML = headlines + headlines;
+      ticker.innerHTML = headlines + headlines; // duplicated for seamless loop
 
       statusLine.textContent = `live · last dispatch ${timeAgo(data.articles[0].fetched_at)} · ${data.articles.length} filed`;
     } catch (e) {
@@ -303,6 +364,31 @@
         <p class="summary">${a.summary}</p>
       </div>
     `).join('');
+  }
+
+  async function askChat() {
+    const input = document.getElementById('chat-input');
+    const btn = document.getElementById('chat-btn');
+    const answerDiv = document.getElementById('chat-answer');
+    const question = input.value.trim();
+    if (!question) return;
+
+    btn.disabled = true;
+    answerDiv.innerHTML = '<div class="chat-answer pending">Reading the wire...</div>';
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question })
+      });
+      const data = await response.json();
+      answerDiv.innerHTML = `<div class="chat-answer">${data.answer}</div>`;
+    } catch (e) {
+      answerDiv.innerHTML = '<div class="chat-answer pending">Something went wrong - try again.</div>';
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   loadTicker();

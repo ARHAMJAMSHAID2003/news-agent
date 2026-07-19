@@ -13,9 +13,12 @@ from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
 from datetime import datetime
+from pydantic import BaseModel
+import threading
 import db
 import news_fetcher
 import summarizer
+import chat
 
 HOURS_BETWEEN_REFRESHES = 3
 
@@ -71,9 +74,6 @@ def api_feed(region: str = None):
     return {"articles": articles}
 
 
-import threading
-
-
 @app.get("/api/refresh")
 def api_refresh():
     """
@@ -85,6 +85,21 @@ def api_refresh():
     """
     threading.Thread(target=run_pipeline, daemon=True).start()
     return {"status": "refresh started in background - check back in a few minutes"}
+
+
+class ChatRequest(BaseModel):
+    question: str
+    region: str = None
+
+
+@app.post("/api/chat")
+def api_chat(req: ChatRequest):
+    """
+    Answers a question using the RAG layer in chat.py - grounded in
+    whatever articles are actually in the database right now.
+    """
+    answer = chat.ask(req.question, region=req.region)
+    return {"answer": answer}
 
 
 @app.get("/")
