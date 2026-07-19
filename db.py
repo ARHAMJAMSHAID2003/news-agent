@@ -1,3 +1,7 @@
+"""
+db.py — persistent memory for the news agent.
+"""
+
 import sqlite3
 from pathlib import Path
 from datetime import datetime
@@ -21,6 +25,7 @@ def init_db():
             title TEXT NOT NULL,
             source TEXT,
             topic TEXT,
+            region TEXT DEFAULT 'worldwide',
             published_at TEXT,
             raw_snippet TEXT,
             full_text TEXT,
@@ -30,16 +35,25 @@ def init_db():
         )
     """)
     conn.commit()
+
+    # Migration: if you're upgrading an existing database that was created
+    # before the "region" column existed, add it without losing old data.
+    try:
+        conn.execute("ALTER TABLE articles ADD COLUMN region TEXT DEFAULT 'worldwide'")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # column already exists - totally fine, nothing to do
+
     conn.close()
 
 
-def save_article(url, title, source, topic, published_at, raw_snippet):
+def save_article(url, title, source, topic, published_at, raw_snippet, region="worldwide"):
     conn = get_connection()
     try:
         conn.execute(
-            """INSERT INTO articles (url, title, source, topic, published_at, raw_snippet, fetched_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (url, title, source, topic, published_at, raw_snippet, datetime.now().isoformat()),
+            """INSERT INTO articles (url, title, source, topic, region, published_at, raw_snippet, fetched_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (url, title, source, topic, region, published_at, raw_snippet, datetime.now().isoformat()),
         )
         conn.commit()
         was_new = True
@@ -66,12 +80,23 @@ def update_summary(article_id, summary, category):
     conn.close()
 
 
-def get_feed(limit=30):
+def get_feed(limit=30, region=None):
+    """
+    Latest summarized articles, newest first.
+    If region is given ("pakistan" or "worldwide"), only returns that region's articles.
+    If region is None, returns everything.
+    """
     conn = get_connection()
-    rows = conn.execute(
-        "SELECT * FROM articles WHERE summary IS NOT NULL ORDER BY fetched_at DESC LIMIT ?",
-        (limit,),
-    ).fetchall()
+    if region:
+        rows = conn.execute(
+            "SELECT * FROM articles WHERE summary IS NOT NULL AND region = ? ORDER BY fetched_at DESC LIMIT ?",
+            (region, limit),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM articles WHERE summary IS NOT NULL ORDER BY fetched_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
 

@@ -62,8 +62,12 @@ app = FastAPI(lifespan=lifespan)
 
 
 @app.get("/api/feed")
-def api_feed():
-    articles = db.get_feed(limit=30)
+def api_feed(region: str = None):
+    """
+    Returns articles as JSON. Pass ?region=pakistan or ?region=worldwide
+    to filter; omit it to get everything.
+    """
+    articles = db.get_feed(limit=30, region=region)
     return {"articles": articles}
 
 

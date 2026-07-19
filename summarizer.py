@@ -58,7 +58,7 @@ def summarize_article(title: str, snippet: str) -> dict:
     Sends one article to Gemini, asks for a JSON response with a summary + category.
     Returns a dict: {"summary": "...", "category": "..."}
     """
-    prompt = f"""You are summarizing a news article for a personal news digest.
+    prompt = f"""You are summarizing a news article for a personal news digest in easy words.
 
 Title: {title}
 Snippet: {snippet}

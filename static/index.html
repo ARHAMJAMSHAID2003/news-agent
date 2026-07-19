@@ -2,51 +2,311 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>My News Agent</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dispatch — My News Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
 <style>
-  body { font-family: -apple-system, Arial, sans-serif; max-width: 700px; margin: 40px auto; background: #f7f7f8; color: #1a1a1a; }
-  h1 { font-size: 22px; }
-  .article { background: white; border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-  .article h2 { font-size: 16px; margin: 0 0 6px 0; }
-  .article a { color: #1a1a1a; text-decoration: none; }
-  .article a:hover { text-decoration: underline; }
-  .meta { font-size: 12px; color: #888; margin-bottom: 8px; }
-  .category { display: inline-block; background: #eef; color: #334; padding: 2px 8px; border-radius: 10px; font-size: 11px; margin-right: 8px; }
-  .summary { font-size: 14px; line-height: 1.5; color: #333; }
-  #loading { color: #888; }
+  :root {
+    --paper: #EDE7D8;
+    --paper-card: #F8F5EC;
+    --ink: #171B2E;
+    --ink-soft: #5B6178;
+    --green-pk: #1F6F4A;
+    --blue-ww: #2C5F8A;
+    --amber: #D98E2B;
+    --line: #D9D2C0;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', sans-serif;
+  }
+
+  a { color: inherit; }
+
+  /* ---------- Ticker ---------- */
+  .ticker-wrap {
+    background: var(--ink);
+    overflow: hidden;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--ink);
+  }
+  .ticker {
+    display: inline-block;
+    padding: 9px 0;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.03em;
+    color: var(--amber);
+    animation: scroll-left 55s linear infinite;
+  }
+  .ticker span { margin-right: 48px; }
+  .ticker span::before { content: "▸ "; opacity: 0.7; }
+  @keyframes scroll-left {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ticker { animation: none; }
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 36px 20px 18px;
+  }
+  .wordmark {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 30px;
+    letter-spacing: -0.01em;
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .wordmark .dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--amber);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wordmark .dot { animation: none; }
+  }
+  .status-line {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--ink-soft);
+    margin-top: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  /* ---------- Toggle ---------- */
+  .toggle {
+    display: flex;
+    gap: 6px;
+    margin-top: 22px;
+    flex-wrap: wrap;
+  }
+  .toggle button {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: transparent;
+    border: 1px solid var(--ink);
+    color: var(--ink);
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .toggle button:hover { background: rgba(23,27,46,0.06); }
+  .toggle button.active { background: var(--ink); color: var(--paper); }
+  .toggle button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  /* ---------- Feed ---------- */
+  main { max-width: 760px; margin: 0 auto; padding: 8px 20px 60px; }
+
+  #loading {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: var(--ink-soft);
+    padding: 30px 0;
+  }
+
+  .empty {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: var(--ink-soft);
+    border: 1px dashed var(--line);
+    padding: 24px;
+    margin-top: 16px;
+  }
+
+  .dispatch {
+    background: var(--paper-card);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--ink);
+    padding: 20px 22px;
+    margin-top: 16px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .dispatch:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(23,27,46,0.08);
+  }
+  .dispatch.region-pakistan { border-left-color: var(--green-pk); }
+  .dispatch.region-worldwide { border-left-color: var(--blue-ww); }
+
+  .dispatch-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+
+  .stamp {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: 1px dashed var(--ink-soft);
+    padding: 3px 8px;
+    transform: rotate(-2deg);
+    display: inline-block;
+    color: var(--ink-soft);
+  }
+  .region-pakistan .stamp { border-color: var(--green-pk); color: var(--green-pk); }
+  .region-worldwide .stamp { border-color: var(--blue-ww); color: var(--blue-ww); }
+
+  .source-line {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    color: var(--ink-soft);
+  }
+
+  .dispatch h2 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 19px;
+    line-height: 1.3;
+    margin: 0 0 8px;
+  }
+  .dispatch h2 a { text-decoration: none; }
+  .dispatch h2 a:hover { text-decoration: underline; text-decoration-color: var(--amber); text-decoration-thickness: 2px; }
+  .dispatch h2 a:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+
+  .summary {
+    font-size: 14.5px;
+    line-height: 1.6;
+    color: var(--ink);
+    opacity: 0.85;
+    margin: 0;
+  }
+
+  footer {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 0 20px 40px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+
+  @media (max-width: 480px) {
+    .wordmark { font-size: 24px; }
+    .dispatch { padding: 16px; }
+  }
 </style>
 </head>
 <body>
 
-<h1>My News Agent</h1>
-<div id="loading">Loading articles...</div>
-<div id="feed"></div>
+<div class="ticker-wrap">
+  <div class="ticker" id="ticker"><span>Loading wire...</span></div>
+</div>
+
+<header>
+  <p class="wordmark"><span class="dot"></span>DISPATCH</p>
+  <p class="status-line" id="status-line">syncing feed...</p>
+
+  <div class="toggle">
+    <button id="btn-pakistan" onclick="loadFeed('pakistan')">[ Pakistan ]</button>
+    <button id="btn-worldwide" onclick="loadFeed('worldwide')">[ Worldwide ]</button>
+    <button id="btn-all" onclick="loadFeed(null)">[ All ]</button>
+  </div>
+</header>
+
+<main>
+  <div id="loading">Fetching dispatches...</div>
+  <div id="feed"></div>
+</main>
+
+<footer>Autonomous wire — fetched via NewsAPI, filed by Gemini.</footer>
 
 <script>
-  async function loadFeed() {
-    const response = await fetch('/api/feed');
+  function timeAgo(isoString) {
+    const diffMs = Date.now() - new Date(isoString).getTime();
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  }
+
+  async function loadTicker() {
+    try {
+      const res = await fetch('/api/feed');
+      const data = await res.json();
+      const ticker = document.getElementById('ticker');
+      const statusLine = document.getElementById('status-line');
+
+      if (data.articles.length === 0) {
+        ticker.innerHTML = '<span>No dispatches filed yet — waiting on the next fetch cycle</span>';
+        statusLine.textContent = 'no data yet';
+        return;
+      }
+
+      const headlines = data.articles.slice(0, 10).map(a => `<span>${a.title}</span>`).join('');
+      ticker.innerHTML = headlines + headlines;
+
+      statusLine.textContent = `live · last dispatch ${timeAgo(data.articles[0].fetched_at)} · ${data.articles.length} filed`;
+    } catch (e) {
+      document.getElementById('status-line').textContent = 'connection issue — retrying next cycle';
+    }
+  }
+
+  async function loadFeed(region) {
+    document.querySelectorAll('.toggle button').forEach(b => b.classList.remove('active'));
+    document.getElementById(region ? `btn-${region}` : 'btn-all').classList.add('active');
+
+    const loadingDiv = document.getElementById('loading');
+    const feedDiv = document.getElementById('feed');
+    loadingDiv.style.display = 'block';
+    feedDiv.innerHTML = '';
+
+    const url = region ? `/api/feed?region=${region}` : '/api/feed';
+    const response = await fetch(url);
     const data = await response.json();
 
-    const feedDiv = document.getElementById('feed');
-    const loadingDiv = document.getElementById('loading');
     loadingDiv.style.display = 'none';
 
     if (data.articles.length === 0) {
-      feedDiv.innerHTML = '<p>No articles yet - run news_fetcher.py and summarizer.py first.</p>';
+      feedDiv.innerHTML = '<div class="empty">No dispatches filed for this channel yet. The wire refreshes automatically every few hours.</div>';
       return;
     }
 
     feedDiv.innerHTML = data.articles.map(a => `
-      <div class="article">
-        <span class="category">${a.category || 'uncategorized'}</span>
-        <span class="meta">${a.source} - ${new Date(a.published_at).toLocaleDateString()}</span>
-        <h2><a href="${a.url}" target="_blank">${a.title}</a></h2>
-        <div class="summary">${a.summary}</div>
+      <div class="dispatch region-${a.region || 'worldwide'}">
+        <div class="dispatch-meta">
+          <span class="stamp">Filed — ${a.category || 'uncategorized'}</span>
+          <span class="source-line">${a.source} · ${new Date(a.published_at).toLocaleDateString()}</span>
+        </div>
+        <h2><a href="${a.url}" target="_blank" rel="noopener">${a.title}</a></h2>
+        <p class="summary">${a.summary}</p>
       </div>
     `).join('');
   }
 
-  loadFeed();
+  loadTicker();
+  loadFeed('pakistan');
 </script>
 
 </body>
