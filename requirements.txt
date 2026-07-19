@@ -4,3 +4,6 @@ google-genai
 fastapi
 uvicorn[standard]
 apscheduler
+pydantic
+numpy
+ 

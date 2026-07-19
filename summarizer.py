@@ -1,15 +1,10 @@
 """
 summarizer.py — the LLM reasoning step.
 
-Takes raw articles sitting in the database and asks Gemini to:
-1. Write a 2-3 sentence summary
-2. Assign a category tag
-3. Judge whether the article is genuinely Pakistan-relevant - using real
-   contextual understanding (e.g. recognizing "Karachi" implies Pakistan)
-   rather than the crude keyword-matching we started with.
-
-This is the agent's central reasoning step: turning unstructured text
-into structured judgments the rest of the system can act on.
+For each new article: summarize, categorize, judge Pakistan-relevance,
+generate an embedding, and check that embedding against recently stored
+articles to catch near-duplicate stories (same event, different wording)
+before they clutter the feed.
 """
 
 import os
@@ -19,6 +14,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import errors
 import db
+import embeddings
 
 load_dotenv()
 
@@ -26,17 +22,15 @@ client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 MODEL = "gemini-3.1-flash-lite"
 
 CATEGORIES = ["technology", "world", "business", "science", "politics", "other"]
-
-# gemini-3.1-flash-lite free tier allows 30 requests/minute - 3s gives a safety buffer.
 SECONDS_BETWEEN_REQUESTS = 3
+
+# How similar two articles' embeddings need to be to count as "the same story".
+# 1.0 = identical meaning, 0.0 = unrelated. 0.90 is strict enough to avoid
+# merging genuinely different stories on the same broad topic.
+DUPLICATE_THRESHOLD = 0.90
 
 
 def call_gemini_with_retry(prompt: str, max_retries: int = 4):
-    """
-    Calls Gemini, and if it hits a rate limit (429) or temporary
-    server overload (503), waits and tries again instead of crashing
-    the whole batch.
-    """
     for attempt in range(max_retries):
         try:
             return client.models.generate_content(model=MODEL, contents=prompt)
@@ -57,13 +51,6 @@ def call_gemini_with_retry(prompt: str, max_retries: int = 4):
 
 
 def summarize_article(title: str, snippet: str) -> dict:
-    """
-    Sends one article to Gemini, asks for a JSON response with a summary,
-    category, and a genuine relevance judgment for Pakistan - not just
-    keyword presence, but real understanding (e.g. Karachi/Lahore/Islamabad
-    references, Pakistani institutions, etc. should count even without
-    the literal word "Pakistan" appearing).
-    """
     prompt = f"""You are reading a news article for a personal news digest, in easy words.
 
 Title: {title}
@@ -74,16 +61,11 @@ Respond with ONLY a JSON object, no other text, no markdown code fences:
   "summary": "a neutral 2-3 sentence summary in easy words",
   "category": "one of {CATEGORIES}",
   "is_pakistan_relevant": true or false - true only if this article is genuinely
-    about Pakistan, its cities, government, economy, or people as the main subject -
-    not just a passing mention (e.g. a cricket match played abroad against Pakistan's
-    team is NOT primarily Pakistan-relevant; a policy change in Islamabad IS)
+    about Pakistan, its cities, government, economy, or people as the main subject
 }}
 """
-
     response = call_gemini_with_retry(prompt)
-
-    text = response.text.strip()
-    text = text.replace("```json", "").replace("```", "").strip()
+    text = response.text.strip().replace("```json", "").replace("```", "").strip()
 
     try:
         parsed = json.loads(text)
@@ -93,31 +75,62 @@ Respond with ONLY a JSON object, no other text, no markdown code fences:
     return parsed
 
 
+def find_duplicate(new_embedding: list, region: str) -> dict:
+    """
+    Checks the new article's embedding against recently stored ones in
+    the same region. Returns the matching article dict if a near-duplicate
+    is found, otherwise None.
+    """
+    existing = db.get_embedded_articles(region=region, limit=200)
+
+    for article in existing:
+        try:
+            existing_vector = embeddings.embedding_from_json(article["embedding"])
+        except (TypeError, json.JSONDecodeError):
+            continue
+
+        similarity = embeddings.cosine_similarity(new_embedding, existing_vector)
+        if similarity >= DUPLICATE_THRESHOLD:
+            return article
+
+    return None
+
+
 def process_unsummarized():
     """
-    Finds every article waiting for a summary, processes each through Gemini,
-    and saves the result - including correcting the region tag based on
-    Gemini's actual relevance judgment, not just the original search query
-    that happened to fetch it.
+    Full per-article pipeline: summarize -> embed -> check for duplicates
+    -> either delete (if duplicate) or save (if genuinely new).
     """
     pending = db.get_unsummarized_articles()
     print(f"Found {len(pending)} articles to summarize...")
 
     processed = 0
+    duplicates_removed = 0
+
     for i, article in enumerate(pending):
         result = summarize_article(article["title"], article["raw_snippet"])
-
         final_region = "pakistan" if result.get("is_pakistan_relevant") else "worldwide"
 
-        db.update_summary(
-            article["id"], result["summary"], result["category"], region=final_region
-        )
-        print(f"  {article['title'][:60]}... -> [{result['category']}] region={final_region}")
-        processed += 1
+        embed_text_input = f"{article['title']}. {result['summary']}"
+        vector = embeddings.embed_text(embed_text_input, task_type="RETRIEVAL_DOCUMENT")
 
+        duplicate = find_duplicate(vector, final_region)
+        if duplicate:
+            print(f"  Duplicate of \"{duplicate['title'][:50]}\" - removing: {article['title'][:50]}")
+            db.delete_article(article["id"])
+            duplicates_removed += 1
+        else:
+            db.update_summary(
+                article["id"], result["summary"], result["category"],
+                region=final_region, embedding_json=embeddings.embedding_to_json(vector),
+            )
+            print(f"  {article['title'][:60]}... -> [{result['category']}] region={final_region}")
+
+        processed += 1
         if i < len(pending) - 1:
             time.sleep(SECONDS_BETWEEN_REQUESTS)
 
+    print(f"Removed {duplicates_removed} duplicate(s).")
     return processed
 
 

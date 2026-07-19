@@ -31,18 +31,20 @@ def init_db():
             full_text TEXT,
             summary TEXT,
             category TEXT,
+            embedding TEXT,
             fetched_at TEXT NOT NULL
         )
     """)
     conn.commit()
 
-    # Migration: if you're upgrading an existing database that was created
-    # before the "region" column existed, add it without losing old data.
-    try:
-        conn.execute("ALTER TABLE articles ADD COLUMN region TEXT DEFAULT 'worldwide'")
-        conn.commit()
-    except sqlite3.OperationalError:
-        pass  # column already exists - totally fine, nothing to do
+    # Migrations for columns added after the table first existed -
+    # safe to re-run, each just does nothing if the column is already there.
+    for col_def in ["region TEXT DEFAULT 'worldwide'", "embedding TEXT"]:
+        try:
+            conn.execute(f"ALTER TABLE articles ADD COLUMN {col_def}")
+            conn.commit()
+        except sqlite3.OperationalError:
+            pass
 
     conn.close()
 
@@ -70,33 +72,58 @@ def get_unsummarized_articles():
     return [dict(r) for r in rows]
 
 
-def update_summary(article_id, summary, category, region=None):
+def update_summary(article_id, summary, category, region=None, embedding_json=None):
     """
-    Called after the LLM processes an article - saves its summary + category.
-    If region is given, also overwrites the region tag with the LLM's actual
-    judgment (more accurate than the keyword search that originally fetched it).
+    Saves the LLM's summary + category, optionally corrects the region,
+    and optionally stores the article's embedding vector (as JSON text).
     """
     conn = get_connection()
+    fields = ["summary = ?", "category = ?"]
+    values = [summary, category]
+
     if region:
-        conn.execute(
-            "UPDATE articles SET summary = ?, category = ?, region = ? WHERE id = ?",
-            (summary, category, region, article_id),
-        )
-    else:
-        conn.execute(
-            "UPDATE articles SET summary = ?, category = ? WHERE id = ?",
-            (summary, category, article_id),
-        )
+        fields.append("region = ?")
+        values.append(region)
+    if embedding_json:
+        fields.append("embedding = ?")
+        values.append(embedding_json)
+
+    values.append(article_id)
+    conn.execute(f"UPDATE articles SET {', '.join(fields)} WHERE id = ?", values)
     conn.commit()
     conn.close()
 
 
+def delete_article(article_id):
+    """Removes an article entirely - used when we detect it's a duplicate."""
+    conn = get_connection()
+    conn.execute("DELETE FROM articles WHERE id = ?", (article_id,))
+    conn.commit()
+    conn.close()
+
+
+def get_embedded_articles(region=None, limit=500):
+    """
+    Returns summarized articles that HAVE an embedding stored - used for
+    semantic search and duplicate detection. Capped at a reasonable limit
+    so this stays fast even as the archive grows.
+    """
+    conn = get_connection()
+    if region:
+        rows = conn.execute(
+            "SELECT * FROM articles WHERE embedding IS NOT NULL AND region = ? ORDER BY fetched_at DESC LIMIT ?",
+            (region, limit),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM articles WHERE embedding IS NOT NULL ORDER BY fetched_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
 def get_feed(limit=30, region=None):
-    """
-    Latest summarized articles, newest first.
-    If region is given ("pakistan" or "worldwide"), only returns that region's articles.
-    If region is None, returns everything.
-    """
     conn = get_connection()
     if region:
         rows = conn.execute(
