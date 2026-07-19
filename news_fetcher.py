@@ -23,7 +23,6 @@ TOPIC_SETS = {
         "Pakistan",
         "Pakistan politics economy",
         "Pakistan world affairs",
-        "Pakistan crimes",
     ],
     "worldwide": [
         "technology",
@@ -33,7 +32,7 @@ TOPIC_SETS = {
 }
 
 
-def fetch_topic(topic: str, page_size: int = 10):
+def fetch_topic(topic: str, page_size: int = 5):
     """Calls NewsAPI's /everything endpoint for a single topic/query."""
     if not NEWS_API_KEY:
         raise RuntimeError(

@@ -71,14 +71,20 @@ def api_feed(region: str = None):
     return {"articles": articles}
 
 
+import threading
+
+
 @app.get("/api/refresh")
 def api_refresh():
     """
-    Manual override - visit this URL anytime to trigger an immediate
-    fetch+summarize instead of waiting for the next scheduled run.
+    Manual override - visit this URL anytime to kick off an immediate
+    fetch+summarize. Runs in a background thread so the page responds
+    instantly instead of the browser hanging for several minutes while
+    ~30 articles get rate-limit-delayed through Gemini one at a time.
+    Check the /api/feed or the site itself a few minutes later to see results.
     """
-    run_pipeline()
-    return {"status": "refresh complete"}
+    threading.Thread(target=run_pipeline, daemon=True).start()
+    return {"status": "refresh started in background - check back in a few minutes"}
 
 
 @app.get("/")
