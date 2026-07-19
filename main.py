@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
+from datetime import datetime
 import db
 import news_fetcher
 import summarizer
@@ -43,7 +44,12 @@ async def lifespan(app: FastAPI):
     db.init_db()
 
     scheduler = BackgroundScheduler()
-    scheduler.add_job(run_pipeline, "interval", hours=HOURS_BETWEEN_REFRESHES)
+    # next_run_time=now makes it fire immediately on startup, THEN every N hours after -
+    # without this, "interval" jobs wait a full interval before their first run.
+    scheduler.add_job(
+        run_pipeline, "interval", hours=HOURS_BETWEEN_REFRESHES,
+        next_run_time=datetime.now(),
+    )
     scheduler.start()
     print(f"[scheduler] Started - will refresh news every {HOURS_BETWEEN_REFRESHES} hours.")
 
