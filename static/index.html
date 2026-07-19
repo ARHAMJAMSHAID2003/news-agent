@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>My News Agent</title>
+<style>
+  body { font-family: -apple-system, Arial, sans-serif; max-width: 700px; margin: 40px auto; background: #f7f7f8; color: #1a1a1a; }
+  h1 { font-size: 22px; }
+  .article { background: white; border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .article h2 { font-size: 16px; margin: 0 0 6px 0; }
+  .article a { color: #1a1a1a; text-decoration: none; }
+  .article a:hover { text-decoration: underline; }
+  .meta { font-size: 12px; color: #888; margin-bottom: 8px; }
+  .category { display: inline-block; background: #eef; color: #334; padding: 2px 8px; border-radius: 10px; font-size: 11px; margin-right: 8px; }
+  .summary { font-size: 14px; line-height: 1.5; color: #333; }
+  #loading { color: #888; }
+</style>
+</head>
+<body>
+
+<h1>My News Agent</h1>
+<div id="loading">Loading articles...</div>
+<div id="feed"></div>
+
+<script>
+  async function loadFeed() {
+    const response = await fetch('/api/feed');
+    const data = await response.json();
+
+    const feedDiv = document.getElementById('feed');
+    const loadingDiv = document.getElementById('loading');
+    loadingDiv.style.display = 'none';
+
+    if (data.articles.length === 0) {
+      feedDiv.innerHTML = '<p>No articles yet - run news_fetcher.py and summarizer.py first.</p>';
+      return;
+    }
+
+    feedDiv.innerHTML = data.articles.map(a => `
+      <div class="article">
+        <span class="category">${a.category || 'uncategorized'}</span>
+        <span class="meta">${a.source} - ${new Date(a.published_at).toLocaleDateString()}</span>
+        <h2><a href="${a.url}" target="_blank">${a.title}</a></h2>
+        <div class="summary">${a.summary}</div>
+      </div>
+    `).join('');
+  }
+
+  loadFeed();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,79 @@
+"""
+main.py — the web server AND the automated trigger.
+
+This now does two jobs:
+1. Serves the website (same as before)
+2. Runs a background scheduler that automatically fetches + summarizes
+   fresh news every few hours, with no manual command-running needed.
+"""
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from contextlib import asynccontextmanager
+from apscheduler.schedulers.background import BackgroundScheduler
+import db
+import news_fetcher
+import summarizer
+
+HOURS_BETWEEN_REFRESHES = 3
+
+
+def run_pipeline():
+    """
+    This is the whole agent loop in one function: fetch fresh articles,
+    then summarize whatever's new. Called automatically by the scheduler,
+    and also once when the server first starts.
+    """
+    print("\n[scheduler] Running news pipeline...")
+    try:
+        added = news_fetcher.fetch_all_topics()
+        print(f"[scheduler] Fetched {added} new articles.")
+        summarized = summarizer.process_unsummarized()
+        print(f"[scheduler] Summarized {summarized} articles.")
+    except Exception as e:
+        # A failed run should never crash the whole server - log it and move on.
+        # The next scheduled run will simply try again.
+        print(f"[scheduler] Pipeline run failed: {e}")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # This block runs once, when the server starts up.
+    db.init_db()
+
+    scheduler = BackgroundScheduler()
+    scheduler.add_job(run_pipeline, "interval", hours=HOURS_BETWEEN_REFRESHES)
+    scheduler.start()
+    print(f"[scheduler] Started - will refresh news every {HOURS_BETWEEN_REFRESHES} hours.")
+
+    yield  # the server runs here, handling requests, until shutdown
+
+    scheduler.shutdown()
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@app.get("/api/feed")
+def api_feed():
+    articles = db.get_feed(limit=30)
+    return {"articles": articles}
+
+
+@app.get("/api/refresh")
+def api_refresh():
+    """
+    Manual override - visit this URL anytime to trigger an immediate
+    fetch+summarize instead of waiting for the next scheduled run.
+    """
+    run_pipeline()
+    return {"status": "refresh complete"}
+
+
+@app.get("/")
+def serve_homepage():
+    return FileResponse("static/index.html")
+
+
+app.mount("/static", StaticFiles(directory="static"), name="static")

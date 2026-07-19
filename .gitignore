@@ -1,0 +1,9 @@
+# Never commit your real secrets
+.env
+
+# Don't commit the local database - Render will build a fresh one
+news.db
+
+# Python cache files
+__pycache__/
+*.pyc
