@@ -19,13 +19,13 @@ import db
 load_dotenv()
 
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
-MODEL = "gemini-3.5-flash"
+MODEL = "gemini-2.5-flash-lite"
 
 CATEGORIES = ["technology", "world", "business", "science", "politics", "other"]
 
 # Free tier allows 5 requests/minute for this model = 1 every 12s minimum.
 # 13s gives a small safety buffer so we don't shave it too close.
-SECONDS_BETWEEN_REQUESTS = 13
+SECONDS_BETWEEN_REQUESTS = 5
 
 
 def call_gemini_with_retry(prompt: str, max_retries: int = 4):
